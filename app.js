@@ -1,340 +1,497 @@
 const { useState, useEffect } = React;
 
 const NOAA_API_BASE = 'https://www.ncei.noaa.gov/cdo-web/api/v2';
-const ITEMS_PER_PAGE = 50;
+const ITEMS_PER_PAGE = 25;
+
+const ENDPOINTS = [
+    {
+        name: 'Datasets',
+        path: '/datasets',
+        description: 'Dostępne zestawy danych klimatycznych',
+        filters: ['datasetid', 'datatypeid', 'locationid', 'stationid', 'startdate', 'enddate', 'sortfield', 'sortorder'],
+        required: []
+    },
+    {
+        name: 'Data Categories',
+        path: '/datacategories',
+        description: 'Kategorie typów danych',
+        filters: ['datasetid', 'locationid', 'stationid', 'startdate', 'enddate', 'sortfield'],
+        required: []
+    },
+    {
+        name: 'Data Types',
+        path: '/datatypes',
+        description: 'Specificzne typy danych',
+        filters: ['datasetid', 'locationid', 'stationid', 'datacategoryid', 'startdate', 'enddate', 'sortfield'],
+        required: []
+    },
+    {
+        name: 'Location Categories',
+        path: '/locationcategories',
+        description: 'Kategorie lokalizacji',
+        filters: ['datasetid', 'startdate', 'enddate', 'sortfield'],
+        required: []
+    },
+    {
+        name: 'Locations',
+        path: '/locations',
+        description: 'Dostępne lokalizacje geograficzne',
+        filters: ['datasetid', 'locationcategoryid', 'datacategoryid', 'startdate', 'enddate', 'sortfield'],
+        required: []
+    },
+    {
+        name: 'Data',
+        path: '/data',
+        description: 'Rzeczywiste dane klimatyczne',
+        filters: ['datasetid', 'datatypeid', 'locationid', 'stationid', 'startdate', 'enddate', 'units', 'sortfield'],
+        required: ['datasetid', 'startdate', 'enddate']
+    }
+];
 
 // LoginForm Component
 const LoginForm = ({ onLogin, isLoading, error }) => {
-  const [token, setToken] = useState('');
+    const [token, setToken] = useState('');
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (token.trim()) {
-      onLogin(token.trim());
-    }
-  };
+    const handleSubmit = (e) => {
+        e.preventDefault();
+        if (token.trim()) {
+            onLogin(token.trim());
+        }
+    };
 
-  return (
-    <div className="login-container">
-      <div className="login-card">
-        <h1 className="login-title">NOAA Climate Stations</h1>
-        <p className="login-subtitle">Enter your API token to access station data</p>
-        
-        {error && <ErrorMessage message={error} />}
-        
-        <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label htmlFor="token" className="form-label">API Token</label>
-            <input
-              id="token"
-              type="text"
-              className="form-input"
-              placeholder="Enter your NOAA API token"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              disabled={isLoading}
-            />
-            <p className="form-hint">
-              Get your token from{' '}
-              <a href="https://www.ncdc.noaa.gov/cdo-web/token" target="_blank" rel="noopener noreferrer">
-                https://www.ncdc.noaa.gov/cdo-web/token
-              </a>
-            </p>
-          </div>
-          
-          <button type="submit" className="btn" disabled={isLoading || !token.trim()}>
-            {isLoading ? 'Signing In...' : 'Sign In'}
-          </button>
-        </form>
-      </div>
-    </div>
-  );
+    return (
+        <div className="login-container">
+            <div className="login-card">
+                <h1 className="login-title">NOAA API Explorer</h1>
+                <p className="login-subtitle">Uniwersalny klient do eksploracji danych klimatycznych NOAA</p>
+
+                {error && <ErrorMessage message={error} />}
+
+                <form onSubmit={handleSubmit}>
+                    <div className="form-group">
+                        <label htmlFor="token" className="form-label">API Token</label>
+                        <input
+                            id="token"
+                            type="text"
+                            className="form-input"
+                            placeholder="Wprowadź swój token API NOAA"
+                            value={token}
+                            onChange={(e) => setToken(e.target.value)}
+                            disabled={isLoading}
+                        />
+                        <p className="form-hint">
+                            Pobierz token z{' '}
+                            <a href="https://www.ncdc.noaa.gov/cdo-web/token" target="_blank" rel="noopener noreferrer">
+                                https://www.ncdc.noaa.gov/cdo-web/token
+                            </a>
+                        </p>
+                    </div>
+
+                    <button type="submit" className="btn" disabled={isLoading || !token.trim()}>
+                        {isLoading ? 'Logowanie...' : 'Zaloguj się'}
+                    </button>
+                </form>
+            </div>
+        </div>
+    );
 };
 
 // ErrorMessage Component
 const ErrorMessage = ({ message }) => {
-  return (
-    <div className="error-message">
-      {message}
-    </div>
-  );
+    return (
+        <div className="error-message">
+            {message}
+        </div>
+    );
 };
 
 // LoadingSpinner Component
 const LoadingSpinner = () => {
-  return (
-    <div className="loading-container">
-      <div className="spinner"></div>
-    </div>
-  );
-};
-
-// SearchBar Component
-const SearchBar = ({ searchTerm, onSearchChange }) => {
-  return (
-    <div className="search-bar">
-      <input
-        type="text"
-        className="search-input"
-        placeholder="Search by Station ID or Name..."
-        value={searchTerm}
-        onChange={(e) => onSearchChange(e.target.value)}
-      />
-    </div>
-  );
-};
-
-// StationsTable Component
-const StationsTable = ({ stations, sortConfig, onSort }) => {
-  const getSortIndicator = (column) => {
-    if (sortConfig.column !== column) {
-      return <span className="sort-indicator">⇅</span>;
-    }
-    return sortConfig.direction === 'asc' 
-      ? <span className="sort-indicator">↑</span> 
-      : <span className="sort-indicator">↓</span>;
-  };
-
-  if (stations.length === 0) {
     return (
-      <div className="table-container">
-        <div className="no-results">No stations found matching your search.</div>
-      </div>
+        <div className="loading-container">
+            <div className="spinner"></div>
+        </div>
     );
-  }
-
-  return (
-    <div className="table-container">
-      <div className="table-wrapper">
-        <table className="stations-table">
-          <thead>
-            <tr>
-              <th onClick={() => onSort('id')}>
-                Station ID {getSortIndicator('id')}
-              </th>
-              <th onClick={() => onSort('name')}>
-                Name {getSortIndicator('name')}
-              </th>
-              <th onClick={() => onSort('latitude')}>
-                Latitude {getSortIndicator('latitude')}
-              </th>
-              <th onClick={() => onSort('longitude')}>
-                Longitude {getSortIndicator('longitude')}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {stations.map((station, index) => (
-              <tr key={station.id + index}>
-                <td>{station.id}</td>
-                <td>{station.name}</td>
-                <td>{station.latitude ? station.latitude.toFixed(4) : 'N/A'}</td>
-                <td>{station.longitude ? station.longitude.toFixed(4) : 'N/A'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
 };
 
-// Pagination Component
-const Pagination = ({ currentPage, totalItems, itemsPerPage, onPageChange }) => {
-  const totalPages = Math.ceil(totalItems / itemsPerPage);
-  const startItem = (currentPage - 1) * itemsPerPage + 1;
-  const endItem = Math.min(currentPage * itemsPerPage, totalItems);
+// EndpointSelector Component
+const EndpointSelector = ({ selectedEndpoint, onEndpointChange, onFetch, isLoading }) => {
+    return (
+        <div className="endpoint-selector">
+            <div className="form-group">
+                <label htmlFor="endpoint" className="form-label">Wybierz Endpoint</label>
+                <select
+                    id="endpoint"
+                    className="form-input"
+                    value={selectedEndpoint}
+                    onChange={(e) => onEndpointChange(e.target.value)}
+                    disabled={isLoading}
+                >
+                    {ENDPOINTS.map(ep => (
+                        <option key={ep.path} value={ep.path}>{ep.name} - {ep.description}</option>
+                    ))}
+                </select>
+            </div>
+            <button className="btn" onClick={onFetch} disabled={isLoading}>
+                {isLoading ? 'Pobieranie...' : 'Pobierz dane'}
+            </button>
+        </div>
+    );
+};
 
-  return (
-    <div className="pagination">
-      <div className="pagination-info">
-        Showing {startItem}-{endItem} of {totalItems} stations
-      </div>
-      <div className="pagination-controls">
-        <button
-          className="pagination-btn"
-          onClick={() => onPageChange(currentPage - 1)}
-          disabled={currentPage === 1}
-        >
-          Previous
-        </button>
-        <button
-          className="pagination-btn"
-          onClick={() => onPageChange(currentPage + 1)}
-          disabled={currentPage === totalPages}
-        >
-          Next
-        </button>
-      </div>
-    </div>
-  );
+// FilterPanel Component
+const FilterPanel = ({ endpoint, filters, onFilterChange }) => {
+    const endpointConfig = ENDPOINTS.find(ep => ep.path === endpoint);
+    if (!endpointConfig) return null;
+
+    return (
+        <div className="filter-panel">
+            <h3 className="filter-title">Filtry</h3>
+            <div className="filter-grid">
+                {endpointConfig.filters.map(filterName => (
+                    <div key={filterName} className="form-group">
+                        <label htmlFor={filterName} className="form-label">
+                            {filterName}
+                            {endpointConfig.required.includes(filterName) && <span className="required"> *</span>}
+                        </label>
+                        <input
+                            id={filterName}
+                            type="text"
+                            className="form-input"
+                            placeholder={filterName.includes('date') ? 'YYYY-MM-DD' : `Wprowadź ${filterName}`}
+                            value={filters[filterName] || ''}
+                            onChange={(e) => onFilterChange(filterName, e.target.value)}
+                        />
+                    </div>
+                ))}
+                <div className="form-group">
+                    <label htmlFor="limit" className="form-label">Limit</label>
+                    <input
+                        id="limit"
+                        type="number"
+                        className="form-input"
+                        placeholder="25"
+                        value={filters.limit || ''}
+                        onChange={(e) => onFilterChange('limit', e.target.value)}
+                    />
+                </div>
+                <div className="form-group">
+                    <label htmlFor="offset" className="form-label">Offset</label>
+                    <input
+                        id="offset"
+                        type="number"
+                        className="form-input"
+                        placeholder="0"
+                        value={filters.offset || ''}
+                        onChange={(e) => onFilterChange('offset', e.target.value)}
+                    />
+                </div>
+            </div>
+        </div>
+    );
+};
+
+// DataTable Component - Dynamic table for any endpoint
+const DataTable = ({ data, metadata }) => {
+    if (!data || data.length === 0) {
+        return (
+            <div className="table-container">
+                <div className="no-results">Brak wyników. Wybierz endpoint i kliknij "Pobierz dane".</div>
+            </div>
+        );
+    }
+
+    const columns = Object.keys(data[0]);
+
+    return (
+        <div className="table-container">
+            {metadata && (
+                <div className="metadata">
+                    <span>Wyniki: {metadata.resultset?.count || data.length}</span>
+                    {metadata.resultset?.limit && <span>Limit: {metadata.resultset.limit}</span>}
+                    {metadata.resultset?.offset !== undefined && <span>Offset: {metadata.resultset.offset}</span>}
+                </div>
+            )}
+            <div className="table-wrapper">
+                <table className="stations-table">
+                    <thead>
+                        <tr>
+                            {columns.map(col => (
+                                <th key={col}>{col}</th>
+                            ))}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {data.map((row, index) => (
+                            <tr key={index}>
+                                {columns.map(col => (
+                                    <td key={col}>{typeof row[col] === 'object' ? JSON.stringify(row[col]) : (row[col] || 'N/A')}</td>
+                                ))}
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    );
+};
+
+// RawJSON Component
+const RawJSON = ({ data, url }) => {
+    const [showJSON, setShowJSON] = useState(false);
+    const [copied, setCopied] = useState(false);
+    const [urlCopied, setUrlCopied] = useState(false);
+
+    const copyJSON = () => {
+        navigator.clipboard.writeText(JSON.stringify(data, null, 2));
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+    };
+
+    const copyURL = () => {
+        navigator.clipboard.writeText(url);
+        setUrlCopied(true);
+        setTimeout(() => setUrlCopied(false), 2000);
+    };
+
+    if (!data) return null;
+
+    return (
+        <div className="json-viewer">
+            <div className="json-header">
+                <button className="btn btn-small btn-secondary" onClick={() => setShowJSON(!showJSON)}>
+                    {showJSON ? 'Ukryj JSON' : 'Pokaż JSON'}
+                </button>
+                <button className="btn btn-small btn-secondary" onClick={copyJSON}>
+                    {copied ? '✓ Skopiowano JSON' : 'Kopiuj JSON'}
+                </button>
+                <button className="btn btn-small btn-secondary" onClick={copyURL}>
+                    {urlCopied ? '✓ Skopiowano URL' : 'Kopiuj URL'}
+                </button>
+            </div>
+            {showJSON && (
+                <pre className="json-content">{JSON.stringify(data, null, 2)}</pre>
+            )}
+        </div>
+    );
+};
+
+// RequestCounter Component
+const RequestCounter = ({ count }) => {
+    return (
+        <div className="request-counter">
+            <span>Żądania: {count} / 10000 dziennie</span>
+            <span className="counter-hint">Limit: 5 req/s, 10000/dzień</span>
+        </div>
+    );
 };
 
 // Main App Component
 const App = () => {
-  const [token, setToken] = useState(null);
-  const [stations, setStations] = useState([]);
-  const [filteredStations, setFilteredStations] = useState([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState(null);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const [sortConfig, setSortConfig] = useState({ column: 'id', direction: 'asc' });
+    const [token, setToken] = useState(null);
+    const [selectedEndpoint, setSelectedEndpoint] = useState('/datasets');
+    const [filters, setFilters] = useState({});
+    const [data, setData] = useState(null);
+    const [metadata, setMetadata] = useState(null);
+    const [rawResponse, setRawResponse] = useState(null);
+    const [requestUrl, setRequestUrl] = useState('');
+    const [isLoading, setIsLoading] = useState(false);
+    const [error, setError] = useState(null);
+    const [requestCount, setRequestCount] = useState(0);
 
-  // Fetch stations from NOAA API
-  const fetchStations = async (apiToken) => {
-    setIsLoading(true);
-    setError(null);
+    // Build URL with filters
+    const buildURL = (endpoint, filterParams) => {
+        const params = new URLSearchParams();
 
-    try {
-      // Fetch multiple pages to get more stations
-      const limit = 1000;
-      const response = await fetch(`${NOAA_API_BASE}/stations?limit=${limit}`, {
-        headers: {
-          'token': apiToken
+        Object.keys(filterParams).forEach(key => {
+            if (filterParams[key]) {
+                params.append(key, filterParams[key]);
+            }
+        });
+
+        const url = `${NOAA_API_BASE}${endpoint}${params.toString() ? '?' + params.toString() : ''}`;
+        return url;
+    };
+
+    // Validate required fields
+    const validateFilters = (endpoint, filterParams) => {
+        const endpointConfig = ENDPOINTS.find(ep => ep.path === endpoint);
+        if (!endpointConfig) return { valid: true };
+
+        const missing = [];
+        endpointConfig.required.forEach(field => {
+            if (!filterParams[field]) {
+                missing.push(field);
+            }
+        });
+
+        if (missing.length > 0) {
+            return { valid: false, message: `Wymagane pola: ${missing.join(', ')}` };
         }
-      });
 
-      if (!response.ok) {
-        if (response.status === 400) {
-          throw new Error('Invalid API token. Please check your token and try again.');
-        } else if (response.status === 401) {
-          throw new Error('Unauthorized. Please check your API token.');
-        } else {
-          throw new Error(`API error: ${response.status}. Please try again.`);
+        return { valid: true };
+    };
+
+    // Fetch data from NOAA API
+    const fetchData = async () => {
+        setIsLoading(true);
+        setError(null);
+
+        // Validate required fields
+        const validation = validateFilters(selectedEndpoint, filters);
+        if (!validation.valid) {
+            setError(validation.message);
+            setIsLoading(false);
+            return;
         }
-      }
 
-      const data = await response.json();
-      
-      if (data.results && data.results.length > 0) {
-        setStations(data.results);
-        setFilteredStations(data.results);
-      } else {
-        throw new Error('No stations data available.');
-      }
-    } catch (err) {
-      if (err.message.includes('Failed to fetch')) {
-        setError('Network error: Unable to connect to NOAA API. This may be due to CORS policy. Please ensure your token is valid.');
-      } else {
-        setError(err.message);
-      }
-      setStations([]);
-      setFilteredStations([]);
-    } finally {
-      setIsLoading(false);
+        try {
+            const url = buildURL(selectedEndpoint, filters);
+            setRequestUrl(url);
+
+            const response = await fetch(url, {
+                headers: {
+                    'token': token
+                }
+            });
+
+            setRequestCount(prev => prev + 1);
+
+            if (!response.ok) {
+                if (response.status === 400) {
+                    throw new Error('Nieprawidłowe parametry żądania. Sprawdź filtry.');
+                } else if (response.status === 401) {
+                    throw new Error('Nieautoryzowany. Sprawdź swój token API.');
+                } else if (response.status === 429) {
+                    throw new Error('Przekroczono limit żądań (5 req/s lub 10000/dzień).');
+                } else {
+                    throw new Error(`Błąd API: ${response.status}`);
+                }
+            }
+
+            const responseData = await response.json();
+            setRawResponse(responseData);
+
+            if (responseData.results && responseData.results.length > 0) {
+                setData(responseData.results);
+                setMetadata(responseData.metadata || responseData);
+            } else if (responseData.results && responseData.results.length === 0) {
+                setData([]);
+                setMetadata(responseData.metadata || responseData);
+                setError('Brak wyników dla podanych filtrów.');
+            } else {
+                // Single object response
+                setData([responseData]);
+                setMetadata(null);
+            }
+        } catch (err) {
+            if (err.message.includes('Failed to fetch')) {
+                setError('Błąd sieci: Nie można połączyć się z API NOAA. Może to być spowodowane polityką CORS.');
+            } else {
+                setError(err.message);
+            }
+            setData([]);
+            setMetadata(null);
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    // Handle login
+    const handleLogin = (apiToken) => {
+        setToken(apiToken);
+        setError(null);
+    };
+
+    // Handle logout
+    const handleLogout = () => {
+        setToken(null);
+        setData(null);
+        setMetadata(null);
+        setRawResponse(null);
+        setError(null);
+        setFilters({});
+        setRequestCount(0);
+    };
+
+    // Handle endpoint change
+    const handleEndpointChange = (endpoint) => {
+        setSelectedEndpoint(endpoint);
+        setFilters({});
+        setData(null);
+        setMetadata(null);
+        setRawResponse(null);
+        setError(null);
+    };
+
+    // Handle filter change
+    const handleFilterChange = (filterName, value) => {
+        setFilters(prev => ({
+            ...prev,
+            [filterName]: value
+        }));
+    };
+
+    // If not logged in, show login form
+    if (!token) {
+        return <LoginForm onLogin={handleLogin} isLoading={isLoading} error={error} />;
     }
-  };
 
-  // Handle login
-  const handleLogin = async (apiToken) => {
-    setToken(apiToken);
-    await fetchStations(apiToken);
-  };
+    // If logged in, show main app
+    return (
+        <div className="app-container">
+            <div className="header">
+                <div className="header-left">
+                    <h1>NOAA API Explorer</h1>
+                    <p>Uniwersalny klient do eksploracji danych klimatycznych</p>
+                </div>
+                <div className="header-right">
+                    <RequestCounter count={requestCount} />
+                    <button className="btn btn-small" onClick={handleLogout}>
+                        Wyloguj się
+                    </button>
+                </div>
+            </div>
 
-  // Handle logout
-  const handleLogout = () => {
-    setToken(null);
-    setStations([]);
-    setFilteredStations([]);
-    setError(null);
-    setSearchTerm('');
-    setCurrentPage(1);
-  };
+            <div className="main-content">
+                <EndpointSelector
+                    selectedEndpoint={selectedEndpoint}
+                    onEndpointChange={handleEndpointChange}
+                    onFetch={fetchData}
+                    isLoading={isLoading}
+                />
 
-  // Handle search
-  useEffect(() => {
-    if (searchTerm.trim() === '') {
-      setFilteredStations(stations);
-    } else {
-      const filtered = stations.filter(station => 
-        station.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        station.name.toLowerCase().includes(searchTerm.toLowerCase())
-      );
-      setFilteredStations(filtered);
-    }
-    setCurrentPage(1);
-  }, [searchTerm, stations]);
+                <FilterPanel
+                    endpoint={selectedEndpoint}
+                    filters={filters}
+                    onFilterChange={handleFilterChange}
+                />
 
-  // Handle sorting
-  const handleSort = (column) => {
-    let direction = 'asc';
-    if (sortConfig.column === column && sortConfig.direction === 'asc') {
-      direction = 'desc';
-    }
-    
-    const sorted = [...filteredStations].sort((a, b) => {
-      let aVal = a[column];
-      let bVal = b[column];
-      
-      if (typeof aVal === 'string') {
-        aVal = aVal.toLowerCase();
-        bVal = bVal.toLowerCase();
-      }
-      
-      if (aVal < bVal) return direction === 'asc' ? -1 : 1;
-      if (aVal > bVal) return direction === 'asc' ? 1 : -1;
-      return 0;
-    });
-    
-    setFilteredStations(sorted);
-    setSortConfig({ column, direction });
-  };
+                {error && <ErrorMessage message={error} />}
 
-  // Pagination logic
-  const indexOfLastStation = currentPage * ITEMS_PER_PAGE;
-  const indexOfFirstStation = indexOfLastStation - ITEMS_PER_PAGE;
-  const currentStations = filteredStations.slice(indexOfFirstStation, indexOfLastStation);
+                {isLoading ? (
+                    <LoadingSpinner />
+                ) : (
+                    <>
+                        {rawResponse && (
+                            <RawJSON data={rawResponse} url={requestUrl} />
+                        )}
 
-  // If not logged in, show login form
-  if (!token) {
-    return <LoginForm onLogin={handleLogin} isLoading={isLoading} error={error} />;
-  }
+                        <DataTable data={data} metadata={metadata} />
+                    </>
+                )}
+            </div>
 
-  // If logged in, show main app
-  return (
-    <div className="app-container">
-      <div className="header">
-        <div className="header-left">
-          <h1>NOAA Climate Stations</h1>
-          <p>{filteredStations.length} stations available</p>
+            <div className="footer">
+                <p>
+                    Dokumentacja API:{' '}
+                    <a href="https://www.ncei.noaa.gov/cdo-web/webservices/v2" target="_blank" rel="noopener noreferrer">
+                        https://www.ncei.noaa.gov/cdo-web/webservices/v2
+                    </a>
+                </p>
+            </div>
         </div>
-        <div className="header-right">
-          <button className="btn btn-small btn-secondary" onClick={() => fetchStations(token)} disabled={isLoading}>
-            Refresh Data
-          </button>
-          <button className="btn btn-small" onClick={handleLogout}>
-            Sign Out
-          </button>
-        </div>
-      </div>
-
-      {error && <ErrorMessage message={error} />}
-
-      {isLoading ? (
-        <LoadingSpinner />
-      ) : (
-        <>
-          <SearchBar searchTerm={searchTerm} onSearchChange={setSearchTerm} />
-          
-          <StationsTable 
-            stations={currentStations} 
-            sortConfig={sortConfig}
-            onSort={handleSort}
-          />
-          
-          {filteredStations.length > 0 && (
-            <Pagination
-              currentPage={currentPage}
-              totalItems={filteredStations.length}
-              itemsPerPage={ITEMS_PER_PAGE}
-              onPageChange={setCurrentPage}
-            />
-          )}
-        </>
-      )}
-    </div>
-  );
+    );
 };
 
 // Render the app
