@@ -40,6 +40,13 @@ const ENDPOINTS = [
         required: []
     },
     {
+        name: 'Stations',
+        path: '/stations',
+        description: 'Stacje pomiarowe',
+        filters: ['datasetid', 'locationid', 'datacategoryid', 'datatypeid', 'extent', 'startdate', 'enddate', 'sortfield'],
+        required: []
+    },
+    {
         name: 'Data',
         path: '/data',
         description: 'Rzeczywiste dane klimatyczne',
@@ -82,7 +89,7 @@ const LoginForm = ({ onLogin, isLoading, error }) => {
                         <p className="form-hint">
                             Pobierz token z{' '}
                             <a href="https://www.ncdc.noaa.gov/cdo-web/token" target="_blank" rel="noopener noreferrer">
-                                https://www.ncdc.noaa.gov/cdo-web/token
+                                ncdc.noaa.gov/cdo-web/token
                             </a>
                         </p>
                     </div>
@@ -146,7 +153,7 @@ const FilterPanel = ({ endpoint, filters, onFilterChange }) => {
 
     return (
         <div className="filter-panel">
-            <h3 className="filter-title">Filtry</h3>
+            <h3 className="filter-title">Filtry i Parametry</h3>
             <div className="filter-grid">
                 {endpointConfig.filters.map(filterName => (
                     <div key={filterName} className="form-group">
@@ -165,7 +172,7 @@ const FilterPanel = ({ endpoint, filters, onFilterChange }) => {
                     </div>
                 ))}
                 <div className="form-group">
-                    <label htmlFor="limit" className="form-label">Limit</label>
+                    <label htmlFor="limit" className="form-label">Limit (stronicowanie)</label>
                     <input
                         id="limit"
                         type="number"
@@ -176,7 +183,7 @@ const FilterPanel = ({ endpoint, filters, onFilterChange }) => {
                     />
                 </div>
                 <div className="form-group">
-                    <label htmlFor="offset" className="form-label">Offset</label>
+                    <label htmlFor="offset" className="form-label">Offset (stronicowanie)</label>
                     <input
                         id="offset"
                         type="number"
@@ -386,7 +393,7 @@ const App = () => {
             }
         } catch (err) {
             if (err.message.includes('Failed to fetch')) {
-                setError('Błąd sieci: Nie można połączyć się z API NOAA. Może to być spowodowane polityką CORS.');
+                setError('Błąd sieci: Nie można połączyć się z API NOAA. Może to być spowodowane polityką CORS. Spróbuj użyć proxy CORS lub rozszerzenia przeglądarki.');
             } else {
                 setError(err.message);
             }
@@ -486,7 +493,7 @@ const App = () => {
                 <p>
                     Dokumentacja API:{' '}
                     <a href="https://www.ncei.noaa.gov/cdo-web/webservices/v2" target="_blank" rel="noopener noreferrer">
-                        https://www.ncei.noaa.gov/cdo-web/webservices/v2
+                        ncei.noaa.gov/cdo-web/webservices/v2
                     </a>
                 </p>
             </div>
